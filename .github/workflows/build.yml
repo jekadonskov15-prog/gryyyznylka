@@ -1,0 +1,79 @@
+name: Gryyznylka Client Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Gryyznylka
+        uses: actions/checkout@v4
+
+      - name: Install Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+
+      - name: Find Fabric API
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          import xml.etree.ElementTree as ET
+          import re
+
+          url = (
+              "https://maven.fabricmc.net/"
+              "net/fabricmc/fabric-api/"
+              "fabric-api/maven-metadata.xml"
+          )
+
+          data = urllib.request.urlopen(url).read()
+          root = ET.fromstring(data)
+
+          versions = [
+              v.text for v in root.findall(".//version")
+              if v.text and re.fullmatch(
+                  r"\d+\.\d+\.\d+\+1\.21\.11",
+                  v.text
+              )
+          ]
+
+          if not versions:
+              raise RuntimeError("Fabric API not found")
+
+          version = max(
+              versions,
+              key=lambda s: tuple(
+                  map(int, s.split("+")[0].split("."))
+              )
+          )
+
+          print("Fabric API:", version)
+
+          with open("gradle.properties", "a") as f:
+              f.write("\nfabricApiVersion=" + version + "\n")
+          PY
+
+      - name: Build Gryyznylka Client
+        run: gradle clean build --no-daemon --stacktrace
+
+      - name: Upload Gryyznylka JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gryyznylka-1.21.11
+          path: build/libs/Gryyznylka-1.0.0.jar
+          if-no-files-found: error

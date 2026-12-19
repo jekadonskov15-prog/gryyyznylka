@@ -3,155 +3,377 @@ package gryyznylka;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 
 public class ClickGUI extends Screen {
 
-    private static final int BACKGROUND = 0xFA141318;
-    private static final int SIDEBAR = 0xFF1B1A21;
+    private static final int BG = 0xFC141419;
+    private static final int SIDE = 0xFF1B1A21;
     private static final int CARD = 0xFF1E1D24;
-    private static final int HOVER = 0xFF292731;
-    private static final int ACTIVE = 0xFF342C49;
+    private static final int HOVER = 0xFF282630;
+    private static final int ACTIVE = 0xFF322B46;
 
-    private static final int ACCENT = 0xFFB6A1FF;
-    private static final int WHITE = 0xFFE8E7EF;
-    private static final int GRAY = 0xFF918E9E;
+    private static final int ACCENT = 0xFFB9A5FF;
+    private static final int WHITE = 0xFFF1EFF8;
+    private static final int GRAY = 0xFF9692A3;
+    private static final int DARK = 0xFF393641;
 
-    private final String[] categories = {
+    private static final Path SETTINGS =
+        FabricLoader.getInstance()
+            .getConfigDir()
+            .resolve("gryyznylka-settings.properties");
+
+    private static final String[] CATEGORIES = {
+        "Combat",
         "Visual",
         "Render",
         "Player",
         "Misc"
     };
 
-    private final String[] icons = {
-        "V", "R", "P", "M"
+    private static final String[] ICONS = {
+        "C", "V", "R", "P", "M"
     };
+
+    private static int selectedCategory = 0;
+
+    private static boolean settingsLoaded = false;
 
     private final Map<String, Float> animations =
         new HashMap<>();
 
-    private int selected = 0;
+    private final List<Row> rows = new ArrayList<>();
 
     private int x;
     private int y;
     private int w;
     private int h;
 
+    private int listX;
+    private int listY;
+    private int listW;
+    private int listH;
+
+    private int scroll = 0;
+    private int maxScroll = 0;
+
+    private String expanded = "";
+
+    private int activeSlider = -1;
+    private int sliderStartX;
+    private int sliderWidth;
+
     private long lastFrame;
 
+    private TextFieldWidget search;
+
+    private String previousSearch = "";
+
+    private record Row(
+        String name,
+        int x,
+        int y,
+        int width,
+        int height
+    ) {}
+
     public ClickGUI() {
-        super(Text.literal("Gryyznylka"));
+        super(Text.literal("Gryyznylka Client"));
     }
 
     @Override
     protected void init() {
 
-        w = Math.min(480, width - 20);
-        h = Math.min(295, height - 20);
+        w = Math.min(490, width - 16);
+        h = Math.min(300, height - 16);
 
         x = (width - w) / 2;
         y = (height - h) / 2;
 
+        listX = x + 54;
+        listY = y + 44;
+        listW = w - 68;
+        listH = h - 70;
+
         lastFrame = System.nanoTime();
 
-        Gryyznylka.modules.forEach((name, enabled) ->
-            animations.put(name, enabled ? 1f : 0f)
+        if (!settingsLoaded) {
+            loadSettings();
+            settingsLoaded = true;
+        }
+
+        animations.clear();
+
+        Gryyznylka.modules.forEach((name, value) ->
+            animations.put(
+                name,
+                value ? 1f : 0f
+            )
         );
+
+        int searchWidth = Math.max(
+            65,
+            Math.min(135, w - 205)
+        );
+
+        String oldSearch = search == null
+            ? ""
+            : search.getText();
+
+        search = new TextFieldWidget(
+            textRenderer,
+            x + w - searchWidth - 38,
+            y + 18,
+            searchWidth - 12,
+            12,
+            Text.literal("Поиск")
+        );
+
+        search.setMaxLength(40);
+        search.setDrawsBackground(false);
+        search.setEditableColor(WHITE);
+        search.setText(oldSearch);
+
+        addSelectableChild(search);
     }
 
-    private List<String> getModules() {
+    private List<String> categoryModules(int category) {
 
-        return switch (selected) {
+        return switch (category) {
 
             case 0 -> List.of(
+                "TrainingAura",
+                "AimTrainer",
+                "AttackCooldown",
+                "DistanceHUD",
+                "CPS Counter",
+                "ComboCounter"
+            );
+
+            case 1 -> List.of(
                 "Watermark",
+                "TargetHUD",
                 "Keybinds",
                 "Clock"
             );
 
-            case 1 -> List.of(
-                "Crosshair"
+            case 2 -> List.of(
+                "Crosshair",
+                "DynamicCrosshair",
+                "DamageFlash",
+                "Compass"
             );
 
-            case 2 -> List.of(
+            case 3 -> List.of(
                 "Coordinates",
                 "Speedometer",
                 "Armor HUD",
-                "Health HUD"
+                "Health HUD",
+                "AbsorptionHUD",
+                "LowHealth"
+            );
+
+            case 4 -> List.of(
+                "Notifications",
+                "HUD Editor"
             );
 
             default -> List.of();
         };
     }
 
+    private List<String> visibleModules() {
+
+        String query = search.getText()
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        if (query.isEmpty()) {
+            return categoryModules(selectedCategory);
+        }
+
+        List<String> result = new ArrayList<>();
+
+        for (int i = 0; i < CATEGORIES.length; i++) {
+
+            for (String module : categoryModules(i)) {
+
+                boolean matchesName = module
+                    .toLowerCase(Locale.ROOT)
+                    .contains(query);
+
+                boolean matchesDescription =
+                    description(module)
+                        .toLowerCase(Locale.ROOT)
+                        .contains(query);
+
+                if (matchesName || matchesDescription) {
+                    result.add(module);
+                }
+            }
+        }
+
+        return result;
+    }
+
     private String description(String name) {
 
         return switch (name) {
 
+            case "TrainingAura" ->
+                "Атака манекена в одиночном мире";
+
+            case "AimTrainer" ->
+                "Наведение на тренировочный манекен";
+
+            case "AttackCooldown" ->
+                "Готовность следующего удара";
+
+            case "DistanceHUD" ->
+                "Расстояние до цели";
+
+            case "CPS Counter" ->
+                "Количество нажатий в секунду";
+
+            case "ComboCounter" ->
+                "Серия тренировочных ударов";
+
             case "Watermark" ->
-                "Название клиента, FPS и Ping";
+                "Ник, FPS и задержка";
+
+            case "TargetHUD" ->
+                "Информация и здоровье цели";
 
             case "Keybinds" ->
-                "Панель клавиш";
+                "Панель назначенных клавиш";
 
             case "Clock" ->
-                "Текущее время";
+                "Отображение текущего времени";
 
             case "Crosshair" ->
-                "Лавандовый прицел";
+                "Статичный прицел";
+
+            case "DynamicCrosshair" ->
+                "Динамический прицел";
+
+            case "DamageFlash" ->
+                "Эффект получения урона";
+
+            case "Compass" ->
+                "Направление камеры";
 
             case "Coordinates" ->
-                "Координаты игрока";
+                "Координаты персонажа";
 
             case "Speedometer" ->
                 "Скорость передвижения";
 
             case "Armor HUD" ->
-                "Количество очков брони";
+                "Информация о броне";
 
             case "Health HUD" ->
-                "Полоска здоровья";
+                "Полоска здоровья персонажа";
+
+            case "AbsorptionHUD" ->
+                "Дополнительное здоровье";
+
+            case "LowHealth" ->
+                "Предупреждение о низком HP";
+
+            case "Notifications" ->
+                "Уведомления о переключении модулей";
+
+            case "HUD Editor" ->
+                "Изменение положения и размера плашек";
 
             default -> "";
         };
     }
 
+    private boolean hasSettings(String name) {
+
+        return name.equals("TrainingAura")
+            || name.equals("AimTrainer");
+    }
+
     private boolean inside(
-        double mouseX,
-        double mouseY,
-        int left,
-        int top,
-        int width,
-        int height
+        double mx,
+        double my,
+        int rx,
+        int ry,
+        int rw,
+        int rh
     ) {
-        return mouseX >= left
-            && mouseX < left + width
-            && mouseY >= top
-            && mouseY < top + height;
+
+        return mx >= rx
+            && mx < rx + rw
+            && my >= ry
+            && my < ry + rh;
     }
 
     private void rect(
         DrawContext ctx,
-        int x,
-        int y,
-        int w,
-        int h,
+        int rx,
+        int ry,
+        int rw,
+        int rh,
         int radius,
         int color
     ) {
+
+        if (rw <= 0 || rh <= 0) {
+            return;
+        }
+
         Gryyznylka.rounded(
-            ctx, x, y, w, h, radius, color
+            ctx,
+            rx, ry,
+            rw, rh,
+            radius,
+            color
         );
     }
 
-    private int mix(int first, int second, float value) {
+    private void text(
+        DrawContext ctx,
+        String value,
+        int tx,
+        int ty,
+        int color
+    ) {
 
-        value = Math.max(0f, Math.min(1f, value));
+        ctx.drawText(
+            textRenderer,
+            value,
+            tx,
+            ty,
+            color,
+            false
+        );
+    }
+
+    private int mix(
+        int first,
+        int second,
+        float value
+    ) {
+
+        value = Math.max(
+            0f,
+            Math.min(1f, value)
+        );
 
         int r1 = (first >> 16) & 255;
         int g1 = (first >> 8) & 255;
@@ -165,7 +387,10 @@ public class ClickGUI extends Screen {
         int g = (int) (g1 + (g2 - g1) * value);
         int b = (int) (b1 + (b2 - b1) * value);
 
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        return 0xFF000000
+            | (r << 16)
+            | (g << 8)
+            | b;
     }
 
     @Override
@@ -178,7 +403,7 @@ public class ClickGUI extends Screen {
 
         long now = System.nanoTime();
 
-        float frameTime = Math.min(
+        float dt = Math.min(
             0.1f,
             (now - lastFrame) / 1_000_000_000f
         );
@@ -186,15 +411,32 @@ public class ClickGUI extends Screen {
         lastFrame = now;
 
         float smoothing =
-            1f - (float) Math.exp(-16f * frameTime);
+            1f - (float) Math.exp(-18f * dt);
 
-        // Затемнение игрового мира
+        String currentSearch = search.getText();
 
-        ctx.fill(0, 0, width, height, 0x55080710);
+        if (!currentSearch.equals(previousSearch)) {
 
-        // Мягкая тень
+            previousSearch = currentSearch;
 
-        for (int i = 5; i >= 1; i--) {
+            scroll = 0;
+            expanded = "";
+            activeSlider = -1;
+        }
+
+        // Затемнение мира
+
+        ctx.fill(
+            0,
+            0,
+            width,
+            height,
+            0x66080710
+        );
+
+        // Тень окна
+
+        for (int i = 6; i >= 1; i--) {
 
             rect(
                 ctx,
@@ -207,35 +449,36 @@ public class ClickGUI extends Screen {
             );
         }
 
-        // Основное окно
+        // Основной фон
 
         rect(
             ctx,
             x, y,
             w, h,
-            12,
-            BACKGROUND
+            11,
+            BG
         );
 
-        // Боковая панель
+        // Боковая навигация
 
         rect(
             ctx,
-            x + 8,
-            y + 8,
-            40,
-            h - 16,
-            9,
-            SIDEBAR
+            x + 7,
+            y + 7,
+            39,
+            h - 14,
+            8,
+            SIDE
         );
 
-        // Логотип Gryyznylka
+        // Логотип
 
         rect(
             ctx,
-            x + 14,
-            y + 15,
-            28, 28,
+            x + 13,
+            y + 13,
+            27,
+            27,
             8,
             ACTIVE
         );
@@ -243,42 +486,56 @@ public class ClickGUI extends Screen {
         ctx.drawCenteredTextWithShadow(
             textRenderer,
             "G",
-            x + 28,
-            y + 25,
+            x + 26,
+            y + 22,
             ACCENT
         );
 
-        // Категории
+        int categoryStep = Math.max(
+            20,
+            Math.min(31, (h - 61) / 5)
+        );
 
-        for (int i = 0; i < categories.length; i++) {
+        for (int i = 0; i < CATEGORIES.length; i++) {
 
-            int cy = y + 53 + i * 31;
+            int cy = y + 48 + i * categoryStep;
+
+            int buttonHeight = categoryStep - 4;
 
             boolean hovered = inside(
-                mouseX, mouseY,
-                x + 13, cy,
-                30, 25
+                mouseX,
+                mouseY,
+                x + 12,
+                cy,
+                29,
+                buttonHeight
             );
 
-            if (selected == i || hovered) {
+            boolean selected =
+                selectedCategory == i
+                && search.getText().isBlank();
+
+            if (selected || hovered) {
 
                 rect(
                     ctx,
-                    x + 13,
+                    x + 12,
                     cy,
-                    30, 25,
-                    7,
-                    selected == i ? ACTIVE : HOVER
+                    29,
+                    buttonHeight,
+                    6,
+                    selected ? ACTIVE : HOVER
                 );
             }
 
-            if (selected == i) {
+            if (selected) {
 
                 rect(
                     ctx,
-                    x + 8,
-                    cy + 5,
-                    2, 15,
+                    x + 7,
+                    cy + 4,
+                    2,
+                    buttonHeight - 8,
                     1,
                     ACCENT
                 );
@@ -286,402 +543,295 @@ public class ClickGUI extends Screen {
 
             ctx.drawCenteredTextWithShadow(
                 textRenderer,
-                icons[i],
-                x + 28,
-                cy + 8,
-                selected == i ? ACCENT : GRAY
+                ICONS[i],
+                x + 26,
+                cy + (buttonHeight - 8) / 2,
+                selected || hovered
+                    ? ACCENT
+                    : GRAY
             );
         }
 
-        // Аватарка снизу
+        // Нижняя кнопка HUD Editor
 
-        if (h >= 230) {
+        if (h >= 245) {
 
-            rect(
-                ctx,
-                x + 14,
-                y + h - 43,
-                28, 28,
-                8,
-                ACCENT
+            boolean hovered = inside(
+                mouseX,
+                mouseY,
+                x + 13,
+                y + h - 41,
+                27,
+                27
             );
 
             rect(
                 ctx,
-                x + 16,
+                x + 13,
                 y + h - 41,
-                24, 24,
+                27,
+                27,
                 7,
-                ACTIVE
+                hovered
+                    ? 0xFF51416F
+                    : ACTIVE
             );
 
             ctx.drawCenteredTextWithShadow(
                 textRenderer,
-                "G",
-                x + 28,
-                y + h - 33,
-                WHITE
+                "H",
+                x + 26,
+                y + h - 32,
+                ACCENT
             );
         }
 
-        // Заголовок категории
+        // Заголовок
 
         rect(
             ctx,
-            x + 57,
-            y + 9,
-            92, 28,
+            x + 54,
+            y + 8,
+            78,
+            28,
             7,
-            SIDEBAR
+            SIDE
         );
 
-        ctx.drawText(
-            textRenderer,
-            categories[selected],
-            x + 70,
-            y + 19,
-            WHITE,
-            false
-        );
-
-        // Счётчик включённых модулей
-
-        long enabledCount = Gryyznylka.modules.values()
-            .stream()
-            .filter(Boolean::booleanValue)
-            .count();
-
-        rect(
-            ctx,
-            x + 155,
-            y + 9,
-            64, 28,
-            7,
-            SIDEBAR
-        );
+        String title = search.getText().isBlank()
+            ? CATEGORIES[selectedCategory]
+            : "Поиск";
 
         ctx.drawCenteredTextWithShadow(
             textRenderer,
-            enabledCount + " / "
-                + Gryyznylka.modules.size(),
-            x + 187,
-            y + 19,
-            ACCENT
+            title,
+            x + 93,
+            y + 18,
+            WHITE
         );
 
-        // Название клиента
+        // Счётчик модулей
 
-        if (w > 345) {
+        long activeCount =
+            Gryyznylka.modules.values()
+                .stream()
+                .filter(Boolean::booleanValue)
+                .count();
 
-            ctx.drawText(
+        if (w >= 350) {
+
+            rect(
+                ctx,
+                x + 139,
+                y + 8,
+                60,
+                28,
+                7,
+                SIDE
+            );
+
+            ctx.drawCenteredTextWithShadow(
                 textRenderer,
-                "Gryyznylka",
-                x + w - 108,
-                y + 19,
-                ACCENT,
-                false
+                activeCount + " / "
+                    + Gryyznylka.modules.size(),
+                x + 169,
+                y + 18,
+                ACCENT
             );
         }
 
-        // Закрытие меню
+        // Строка поиска
 
-        boolean closeHover = inside(
-            mouseX, mouseY,
-            x + w - 30,
-            y + 10,
-            21, 24
+        int searchWidth = Math.max(
+            65,
+            Math.min(135, w - 205)
+        );
+
+        int searchX = x + w - searchWidth - 44;
+
+        rect(
+            ctx,
+            searchX,
+            y + 8,
+            searchWidth,
+            28,
+            7,
+            search.isFocused()
+                ? ACTIVE
+                : SIDE
+        );
+
+        if (search.getText().isEmpty()
+            && !search.isFocused()) {
+
+            text(
+                ctx,
+                "Search...",
+                searchX + 7,
+                y + 18,
+                GRAY
+            );
+        }
+
+        search.render(
+            ctx,
+            mouseX,
+            mouseY,
+            delta
+        );
+
+        // Кнопка закрытия
+
+        boolean closeHovered = inside(
+            mouseX,
+            mouseY,
+            x + w - 36,
+            y + 8,
+            28,
+            28
         );
 
         rect(
             ctx,
-            x + w - 30,
-            y + 10,
-            21, 24,
-            6,
-            closeHover ? 0xFF553141 : SIDEBAR
+            x + w - 36,
+            y + 8,
+            28,
+            28,
+            7,
+            closeHovered
+                ? 0xFF573044
+                : SIDE
         );
 
         ctx.drawCenteredTextWithShadow(
             textRenderer,
             "x",
-            x + w - 20,
+            x + w - 22,
             y + 18,
-            closeHover ? 0xFFFF8CA4 : GRAY
+            closeHovered
+                ? 0xFFFF8199
+                : GRAY
         );
 
         // Разделительная линия
 
         ctx.fill(
-            x + 58,
-            y + 42,
+            x + 55,
+            y + 40,
             x + w - 10,
-            y + 43,
-            0xFF24232C
+            y + 41,
+            0xFF25242C
         );
 
         // Список модулей
 
-        List<String> modules = getModules();
+        List<String> modules = visibleModules();
 
-        int spacing = Math.min(
-            43,
-            Math.max(30, (h - 78) / 4)
+        rows.clear();
+
+        int totalHeight = 0;
+
+        for (String name : modules) {
+
+            totalHeight += 37;
+
+            if (expanded.equals(name)
+                && hasSettings(name)) {
+
+                totalHeight += 105;
+            }
+        }
+
+        maxScroll = Math.max(
+            0,
+            totalHeight - listH
         );
 
-        for (int i = 0; i < modules.size(); i++) {
+        scroll = Math.max(
+            0,
+            Math.min(scroll, maxScroll)
+        );
 
-            String name = modules.get(i);
+        ctx.enableScissor(
+            listX,
+            listY,
+            listX + listW,
+            listY + listH
+        );
 
-            int mx = x + 57;
-            int my = y + 50 + i * spacing;
-            int mw = w - 67;
-            int mh = spacing - 5;
+        int currentY = listY - scroll;
 
-            boolean enabled = Gryyznylka.enabled(name);
+        for (String name : modules) {
 
-            boolean hovered = inside(
-                mouseX, mouseY,
-                mx, my, mw, mh
-            );
+            boolean open =
+                expanded.equals(name)
+                && hasSettings(name);
 
-            float current = animations.getOrDefault(
-                name, enabled ? 1f : 0f
-            );
-
-            float target = enabled ? 1f : 0f;
-
-            current += (target - current) * smoothing;
-
-            animations.put(name, current);
-
-            // Фон модуля
-
-            rect(
-                ctx,
-                mx, my,
-                mw, mh,
-                7,
-                hovered ? HOVER : CARD
-            );
-
-            // Индикатор состояния
-
-            rect(
-                ctx,
-                mx + 9,
-                my + mh / 2 - 3,
-                6, 6,
-                3,
-                mix(GRAY, ACCENT, current)
-            );
-
-            // Название
-
-            ctx.drawText(
-                textRenderer,
+            Row row = new Row(
                 name,
-                mx + 23,
-                my + (mh >= 32 ? 6 : 8),
-                mix(GRAY, WHITE, current),
-                false
+                listX,
+                currentY,
+                listW - 3,
+                32
             );
 
-            // Описание
+            rows.add(row);
 
-            if (mh >= 32 && mw > 260) {
+            if (currentY + 32 >= listY
+                && currentY < listY + listH) {
 
-                ctx.drawText(
-                    textRenderer,
-                    description(name),
-                    mx + 23,
-                    my + 19,
-                    GRAY,
-                    false
+                renderModule(
+                    ctx,
+                    row,
+                    mouseX,
+                    mouseY,
+                    smoothing
                 );
             }
 
-            // Анимированный переключатель
+            currentY += 37;
 
-            int sx = mx + mw - 40;
-            int sy = my + mh / 2 - 7;
+            if (open) {
 
-            rect(
-                ctx,
-                sx, sy,
-                29, 14,
-                7,
-                mix(0xFF3A3743, ACCENT, current)
-            );
-
-            int position = (int) (15 * current);
-
-            rect(
-                ctx,
-                sx + 2 + position,
-                sy + 2,
-                10, 10,
-                5,
-                mix(0xFF96919F, 0xFFFFFFFF, current)
-            );
-        }
-
-        // Информация о клиенте
-
-        if (selected == 3) {
-
-            rect(
-                ctx,
-                x + 57,
-                y + 50,
-                w - 67,
-                112,
-                8,
-                CARD
-            );
-
-            ctx.drawText(
-                textRenderer,
-                "Gryyznylka Client",
-                x + 70,
-                y + 62,
-                ACCENT,
-                false
-            );
-
-            ctx.drawText(
-                textRenderer,
-                "Version: 1.0.0",
-                x + 70,
-                y + 82,
-                WHITE,
-                false
-            );
-
-            ctx.drawText(
-                textRenderer,
-                "Minecraft: 1.21.11",
-                x + 70,
-                y + 98,
-                WHITE,
-                false
-            );
-
-            ctx.drawText(
-                textRenderer,
-                "Theme: Lavender",
-                x + 70,
-                y + 114,
-                GRAY,
-                false
-            );
-
-            ctx.drawText(
-                textRenderer,
-                "Menu: RIGHT SHIFT",
-                x + 70,
-                y + 130,
-                GRAY,
-                false
-            );
-        }
-
-        // Нижняя строка
-
-        if (h >= 210) {
-
-            ctx.drawText(
-                textRenderer,
-                "Gryyznylka  /  1.0.0",
-                x + 59,
-                y + h - 21,
-                GRAY,
-                false
-            );
-
-            if (w > 340) {
-
-                ctx.drawText(
-                    textRenderer,
-                    "Lavender",
-                    x + w - 65,
-                    y + h - 21,
-                    ACCENT,
-                    false
+                renderSettings(
+                    ctx,
+                    listX,
+                    currentY,
+                    listW - 3
                 );
-            }
-        }
-    }
 
-    @Override
-    public boolean mouseClicked(
-        Click click,
-        boolean doubled
-    ) {
-
-        double mouseX = click.x();
-        double mouseY = click.y();
-
-        if (click.button() != 0) {
-            return false;
-        }
-
-        // Закрытие
-
-        if (inside(
-            mouseX, mouseY,
-            x + w - 30,
-            y + 10,
-            21, 24
-        )) {
-            close();
-            return true;
-        }
-
-        // Выбор категории
-
-        for (int i = 0; i < categories.length; i++) {
-
-            int cy = y + 53 + i * 31;
-
-            if (inside(
-                mouseX, mouseY,
-                x + 13, cy,
-                30, 25
-            )) {
-                selected = i;
-                return true;
+                currentY += 105;
             }
         }
 
-        // Переключение модулей
+        if (modules.isEmpty()) {
 
-        List<String> modules = getModules();
-
-        int spacing = Math.min(
-            43,
-            Math.max(30, (h - 78) / 4)
-        );
-
-        for (int i = 0; i < modules.size(); i++) {
-
-            if (inside(
-                mouseX, mouseY,
-                x + 57,
-                y + 50 + i * spacing,
-                w - 67,
-                spacing - 5
-            )) {
-
-                Gryyznylka.toggle(modules.get(i));
-                return true;
-            }
+            ctx.drawCenteredTextWithShadow(
+                textRenderer,
+                "Ничего не найдено",
+                listX + listW / 2,
+                listY + 30,
+                GRAY
+            );
         }
 
-        return false;
-    }
+        ctx.disableScissor();
 
-    @Override
-    public boolean shouldPause() {
-        return false;
-    }
-}
+        // Полоса прокрутки
+
+        if (maxScroll > 0) {
+
+            int barX = x + w - 10;
+
+            int barHeight = Math.max(
+                18,
+                (int) (
+                    (float) listH * listH
+                        / totalHeight
+                )
+            );
+
+            int barY = listY + (int) (
+                (float) scroll
+                    / maxScroll
+                    * 

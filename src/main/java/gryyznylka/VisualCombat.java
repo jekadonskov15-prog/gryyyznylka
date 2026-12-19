@@ -8,10 +8,11 @@ import java.util.Locale;
 
 public class VisualCombat {
 
-    private static final int ACCENT = 0xFFB6A1FF;
-    private static final int WHITE = 0xFFF0EDF9;
-    private static final int GRAY = 0xFF9995A8;
+    private static final int ACCENT = 0xFFB9A5FF;
+    private static final int WHITE = 0xFFF1EFF8;
+    private static final int GRAY = 0xFFA39EB0;
     private static final int RED = 0xFFFF657A;
+    private static final int GOLD = 0xFFFFD76B;
 
     private static float animatedHealth = 1f;
     private static int previousTarget = -1;
@@ -34,11 +35,32 @@ public class VisualCombat {
         return Gryyznylka.enabled(name);
     }
 
+    private static void begin(
+        DrawContext ctx,
+        String name,
+        int width,
+        int height
+    ) {
+        HudEditor.begin(ctx, name, width, height);
+
+        HudEditor.panel(
+            ctx,
+            0, 0,
+            width, height
+        );
+    }
+
+    private static void end(DrawContext ctx) {
+        HudEditor.end(ctx);
+    }
+
     public static void render(DrawContext ctx) {
 
         MinecraftClient mc = MinecraftClient.getInstance();
 
-        if (mc.player == null || mc.options.hudHidden) {
+        if (mc.player == null
+            || mc.options.hudHidden
+            || HudEditor.editing()) {
             return;
         }
 
@@ -62,35 +84,45 @@ public class VisualCombat {
 
         // DAMAGE FLASH
 
-        if (enabled("DamageFlash") && player.hurtTime > 0) {
+        if (enabled("DamageFlash")
+            && player.hurtTime > 0) {
 
-            int alpha = Math.min(100, player.hurtTime * 8);
-
-            int color = (alpha << 24) | 0x00FF4267;
-
-            ctx.fill(
-                0, 0,
-                width, 3,
-                color
+            int alpha = Math.min(
+                90,
+                player.hurtTime * 7
             );
 
-            ctx.fill(
-                0, height - 3,
-                width, height,
-                color
-            );
+            for (int i = 0; i < 10; i++) {
 
-            ctx.fill(
-                0, 0,
-                3, height,
-                color
-            );
+                int opacity = alpha * (10 - i) / 10;
 
-            ctx.fill(
-                width - 3, 0,
-                width, height,
-                color
-            );
+                int color =
+                    (opacity << 24) | 0x00FF4267;
+
+                ctx.fill(
+                    0, i,
+                    width, i + 1,
+                    color
+                );
+
+                ctx.fill(
+                    0, height - i - 1,
+                    width, height - i,
+                    color
+                );
+
+                ctx.fill(
+                    i, 0,
+                    i + 1, height,
+                    color
+                );
+
+                ctx.fill(
+                    width - i - 1, 0,
+                    width - i, height,
+                    color
+                );
+            }
         }
 
         // LOW HEALTH
@@ -99,63 +131,56 @@ public class VisualCombat {
             && player.getHealth() <= 6f
             && player.isAlive()) {
 
-            String warning = "LOW HEALTH";
+            begin(ctx, "LowHealth", 100, 22);
 
-            int textWidth = font.getWidth(warning);
-
-            int x = centerX - (textWidth + 24) / 2;
-            int y = 42;
-
-            Gryyznylka.rounded(
-                ctx,
-                x, y,
-                textWidth + 24,
-                22, 7,
-                0xE6381924
-            );
-
-            ctx.drawText(
+            ctx.drawCenteredTextWithShadow(
                 font,
-                warning,
-                x + 12,
-                y + 7,
-                RED,
-                false
+                "LOW HEALTH",
+                50, 7,
+                RED
             );
+
+            end(ctx);
         }
 
         // COMPASS
 
         if (enabled("Compass")) {
 
-            String direction = player.getHorizontalFacing()
+            String direction = player
+                .getHorizontalFacing()
                 .toString()
                 .toUpperCase(Locale.ROOT);
 
             int yaw = Math.floorMod(
-                Math.round(player.getYaw()), 360
+                Math.round(player.getYaw()),
+                360
             );
 
-            String text = direction + "  " + yaw + "°";
+            String text = direction
+                + "  " + yaw + "°";
 
-            int panelWidth = font.getWidth(text) + 22;
+            int panelWidth = Math.max(
+                100,
+                font.getWidth(text) + 18
+            );
 
-            Gryyznylka.panel(
+            begin(
                 ctx,
-                centerX - panelWidth / 2,
-                8,
+                "Compass",
                 panelWidth,
                 22
             );
 
-            ctx.drawText(
+            ctx.drawCenteredTextWithShadow(
                 font,
                 text,
-                centerX - font.getWidth(text) / 2,
-                15,
-                ACCENT,
-                false
+                panelWidth / 2,
+                7,
+                ACCENT
             );
+
+            end(ctx);
         }
 
         // ATTACK COOLDOWN
@@ -170,38 +195,52 @@ public class VisualCombat {
 
         if (enabled("AttackCooldown")) {
 
-            int x = centerX - 21;
-            int y = centerY + 13;
-
-            Gryyznylka.rounded(
+            HudEditor.begin(
                 ctx,
-                x, y,
-                42, 4,
-                2,
-                0xCC201E2A
+                "AttackCooldown",
+                48, 8
             );
 
-            int progress = (int) (42 * cooldown);
+            HudEditor.rounded(
+                ctx,
+                0, 0,
+                48, 8,
+                4,
+                0xC91A1922
+            );
+
+            HudEditor.rounded(
+                ctx,
+                2, 2,
+                44, 4,
+                2,
+                0xFF393442
+            );
+
+            int progress = (int) (44 * cooldown);
 
             if (progress > 0) {
 
-                Gryyznylka.rounded(
+                HudEditor.rounded(
                     ctx,
-                    x, y,
+                    2, 2,
                     progress, 4,
                     2,
                     cooldown >= 0.99f
                         ? ACCENT
-                        : 0xFF766391
+                        : 0xFF806BA6
                 );
             }
+
+            end(ctx);
         }
 
         // DYNAMIC CROSSHAIR
 
         if (enabled("DynamicCrosshair")) {
 
-            int gap = 3 + (int) ((1f - cooldown) * 5);
+            int gap = 3
+                + (int) ((1f - cooldown) * 5);
 
             ctx.fill(
                 centerX - gap - 4,
@@ -247,24 +286,26 @@ public class VisualCombat {
                 player.getAbsorptionAmount()
             );
 
-            int panelWidth = font.getWidth(text) + 20;
-
-            Gryyznylka.panel(
-                ctx,
-                centerX - panelWidth / 2,
-                height - 105,
-                panelWidth,
-                20
+            int w = Math.max(
+                80,
+                font.getWidth(text) + 16
             );
 
-            ctx.drawText(
+            begin(
+                ctx,
+                "AbsorptionHUD",
+                w, 20
+            );
+
+            ctx.drawCenteredTextWithShadow(
                 font,
                 text,
-                centerX - font.getWidth(text) / 2,
-                height - 99,
-                0xFFFFD76B,
-                false
+                w / 2,
+                6,
+                GOLD
             );
+
+            end(ctx);
         }
 
         // TARGET HUD
@@ -282,7 +323,10 @@ public class VisualCombat {
 
             float percent = Math.max(
                 0f,
-                Math.min(1f, health / maxHealth)
+                Math.min(
+                    1f,
+                    health / maxHealth
+                )
             );
 
             if (previousTarget != target.getId()) {
@@ -291,66 +335,71 @@ public class VisualCombat {
                 previousTarget = target.getId();
             }
 
-            float speed = 1f - (float) Math.exp(-12f * dt);
+            float speed =
+                1f - (float) Math.exp(-12f * dt);
 
             animatedHealth +=
                 (percent - animatedHealth) * speed;
 
             if (enabled("TargetHUD")) {
 
-                int w = 158;
-                int h = 54;
-
-                int x = centerX + 31;
-                int y = centerY + 24;
-
-                x = Math.max(4, Math.min(x, width - w - 4));
-                y = Math.max(4, Math.min(y, height - h - 4));
-
-                Gryyznylka.panel(
+                begin(
                     ctx,
-                    x, y,
-                    w, h
+                    "TargetHUD",
+                    158, 54
                 );
 
-                Gryyznylka.rounded(
+                // Avatar background
+
+                HudEditor.rounded(
                     ctx,
-                    x + 7,
-                    y + 8,
-                    36, 36,
-                    8,
-                    0xFF352C49
+                    7, 7,
+                    40, 40,
+                    7,
+                    0xFF382E4D
                 );
 
-                String name = target.getName().getString();
+                HudEditor.rounded(
+                    ctx,
+                    10, 10,
+                    34, 34,
+                    6,
+                    0xFF493960
+                );
+
+                String name =
+                    target.getName().getString();
 
                 String initial = name.isEmpty()
                     ? "?"
                     : name.substring(
-                        0, name.offsetByCodePoints(0, 1)
+                        0,
+                        name.offsetByCodePoints(0, 1)
                     );
 
                 ctx.drawCenteredTextWithShadow(
                     font,
                     initial,
-                    x + 25,
-                    y + 22,
+                    27, 22,
                     ACCENT
                 );
 
+                // Target name
+
                 String shortName = font.trimToWidth(
                     name,
-                    98
+                    97
                 );
 
                 ctx.drawText(
                     font,
                     shortName,
-                    x + 50,
-                    y + 8,
+                    53, 8,
                     WHITE,
                     false
                 );
+
+                // Health information
 
                 String hp = String.format(
                     Locale.ROOT,
@@ -361,42 +410,53 @@ public class VisualCombat {
 
                 ctx.drawText(
                     font,
-                    hp,
-                    x + 50,
-                    y + 22,
+                    font.trimToWidth(hp, 98),
+                    53, 22,
                     GRAY,
                     false
                 );
 
-                Gryyznylka.rounded(
+                // Health background
+
+                HudEditor.rounded(
                     ctx,
-                    x + 50,
-                    y + 37,
-                    99, 6,
-                    3,
-                    0xFF35313F
+                    53, 38,
+                    95, 5,
+                    2,
+                    0xFF393442
                 );
 
-                int barWidth = (int) (99 * animatedHealth);
+                // Animated health bar
+
+                int barWidth = Math.round(
+                    95 * animatedHealth
+                );
+
+                int healthColor =
+                    animatedHealth > 0.3f
+                    ? ACCENT
+                    : RED;
 
                 if (barWidth > 0) {
 
-                    Gryyznylka.rounded(
+                    HudEditor.rounded(
                         ctx,
-                        x + 50,
-                        y + 37,
-                        barWidth, 6,
-                        3,
-                        ACCENT
+                        53, 38,
+                        barWidth, 5,
+                        2,
+                        healthColor
                     );
                 }
+
+                end(ctx);
             }
 
             // DISTANCE HUD
 
             if (enabled("DistanceHUD")) {
 
-                float distance = player.distanceTo(target);
+                float distance =
+                    player.distanceTo(target);
 
                 String text = String.format(
                     Locale.ROOT,
@@ -404,13 +464,20 @@ public class VisualCombat {
                     distance
                 );
 
+                begin(
+                    ctx,
+                    "DistanceHUD",
+                    60, 18
+                );
+
                 ctx.drawCenteredTextWithShadow(
                     font,
                     text,
-                    centerX,
-                    centerY - 21,
+                    30, 5,
                     ACCENT
                 );
+
+                end(ctx);
             }
 
         } else {

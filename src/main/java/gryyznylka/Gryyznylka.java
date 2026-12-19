@@ -24,7 +24,7 @@ import java.util.Properties;
 
 public class Gryyznylka implements ClientModInitializer {
 
-    public static final String VERSION = "1.2";
+    public static final String VERSION = "1.3";
 
     public static final int ACCENT = 0xFFB9A5FF;
     public static final int WHITE = 0xFFF1EFF8;
@@ -49,6 +49,8 @@ public class Gryyznylka implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
 
+        // Основные модули
+
         modules.put("Watermark", true);
         modules.put("Coordinates", true);
         modules.put("Speedometer", true);
@@ -59,11 +61,22 @@ public class Gryyznylka implements ClientModInitializer {
         modules.put("Health HUD", true);
         modules.put("Notifications", true);
 
-        VisualCombat.register();
+        // Регистрация функций
 
+        VisualCombat.register();
+        Combat.register();
         HudEditor.register();
 
+        // Загрузка конфигурации
+
         load();
+
+        // Тренировочные функции включаются вручную
+
+        modules.put("TrainingAura", false);
+        modules.put("AimTrainer", false);
+
+        // Открытие ClickGUI
 
         KeyBinding menu = KeyBindingHelper.registerKeyBinding(
             new KeyBinding(
@@ -86,11 +99,19 @@ public class Gryyznylka implements ClientModInitializer {
             }
         });
 
+        // Отрисовка интерфейса
+
         HudElementRegistry.addLast(
             Identifier.of("gryyznylka", "hud"),
             (context, tickCounter) -> {
 
-                if (HudEditor.editing()) {
+                MinecraftClient mc =
+                    MinecraftClient.getInstance();
+
+                if (mc.player == null
+                    || mc.options.hudHidden
+                    || HudEditor.editing()) {
+
                     return;
                 }
 
@@ -98,8 +119,18 @@ public class Gryyznylka implements ClientModInitializer {
 
                 VisualCombat.render(context);
 
+                Combat.render(context);
+
                 renderNotification(context);
             }
+        );
+
+        System.out.println(
+            "[Gryyznylka] Client " + VERSION + " initialized"
+        );
+
+        System.out.println(
+            "[Gryyznylka] Modules: " + modules.size()
         );
     }
 
@@ -110,42 +141,52 @@ public class Gryyznylka implements ClientModInitializer {
 
     public static void toggle(String name) {
 
+        if (!modules.containsKey(name)) {
+            return;
+        }
+
         boolean state = !enabled(name);
 
         modules.put(name, state);
 
         if (state && name.equals("Crosshair")) {
+
             modules.put("DynamicCrosshair", false);
         }
 
         if (state && name.equals("DynamicCrosshair")) {
+
             modules.put("Crosshair", false);
         }
 
         notification = name;
-
         notificationState = state;
-
         notificationTime = System.currentTimeMillis();
 
         save();
     }
 
-    private static void save() {
+    public static void save() {
 
         try {
 
             Properties props = new Properties();
 
             modules.forEach((name, value) ->
-                props.setProperty(name, value.toString())
+                props.setProperty(
+                    name,
+                    value.toString()
+                )
             );
 
             Files.createDirectories(CONFIG.getParent());
 
             try (var output = Files.newOutputStream(CONFIG)) {
 
-                props.store(output, "Gryyznylka Client");
+                props.store(
+                    output,
+                    "Gryyznylka Client 1.3"
+                );
             }
 
         } catch (Exception e) {
@@ -168,7 +209,10 @@ public class Gryyznylka implements ClientModInitializer {
 
             modules.replaceAll((name, value) ->
                 Boolean.parseBoolean(
-                    props.getProperty(name, value.toString())
+                    props.getProperty(
+                        name,
+                        value.toString()
+                    )
                 )
             );
 
@@ -189,7 +233,11 @@ public class Gryyznylka implements ClientModInitializer {
     ) {
 
         HudEditor.rounded(
-            ctx, x, y, w, h, radius, color
+            ctx,
+            x, y,
+            w, h,
+            radius,
+            color
         );
     }
 
@@ -201,7 +249,11 @@ public class Gryyznylka implements ClientModInitializer {
         int h
     ) {
 
-        HudEditor.panel(ctx, x, y, w, h);
+        HudEditor.panel(
+            ctx,
+            x, y,
+            w, h
+        );
     }
 
     private static void beginPanel(
@@ -223,14 +275,14 @@ public class Gryyznylka implements ClientModInitializer {
 
     private static void renderHud(DrawContext ctx) {
 
-        MinecraftClient mc = MinecraftClient.getInstance();
+        MinecraftClient mc =
+            MinecraftClient.getInstance();
 
-        if (mc.player == null || mc.options.hudHidden) {
+        if (mc.player == null) {
             return;
         }
 
         var player = mc.player;
-
         var font = mc.textRenderer;
 
         int width = ctx.getScaledWindowWidth();
@@ -254,11 +306,14 @@ public class Gryyznylka implements ClientModInitializer {
 
             String brand = "Gryyznylka";
 
-            String nickname = player.getName().getString();
+            String nickname =
+                player.getName().getString();
 
-            String fps = mc.getCurrentFps() + " fps";
+            String fps =
+                mc.getCurrentFps() + " fps";
 
-            String latency = ping + " ms";
+            String latency =
+                ping + " ms";
 
             int w = font.getWidth(brand)
                 + font.getWidth(nickname)
@@ -315,36 +370,84 @@ public class Gryyznylka implements ClientModInitializer {
 
         if (enabled("Keybinds")) {
 
-            beginPanel(ctx, "Keybinds", 135, 43);
+            boolean training =
+                enabled("TrainingAura")
+                && mc.isInSingleplayer()
+                && mc.getServer() != null
+                && !mc.getServer().isRemote();
+
+            int panelHeight = training ? 73 : 57;
+
+            beginPanel(
+                ctx,
+                "Keybinds",
+                145,
+                panelHeight
+            );
 
             ctx.drawText(
                 font,
                 "Keybinds",
                 9, 7,
+                ACCENT,
+                false
+            );
+
+            ctx.drawText(
+                font,
+                "ClickGUI",
+                9, 24,
                 WHITE,
                 false
             );
 
             ctx.drawText(
                 font,
-                "Menu",
-                9, 25,
-                MUTED,
+                "RSHIFT",
+                94, 24,
+                ACCENT,
                 false
             );
 
             ctx.drawText(
                 font,
-                "RSHIFT",
-                83, 25,
+                "HUD Editor",
+                9, 40,
+                WHITE,
+                false
+            );
+
+            ctx.drawText(
+                font,
+                "H",
+                124, 40,
                 ACCENT,
                 false
             );
 
+            if (training) {
+
+                ctx.drawText(
+                    font,
+                    "TrainingAura",
+                    9, 56,
+                    WHITE,
+                    false
+                );
+
+                ctx.drawText(
+                    font,
+                    "R",
+                    124, 56,
+                    ACCENT,
+                    false
+                );
+            }
+
             endPanel(ctx);
         }
 
-        // COORDINATES
+        // COORDINATES AND SPEED
 
         String coordinates = "";
 
@@ -367,7 +470,6 @@ public class Gryyznylka implements ClientModInitializer {
             ) * 20;
 
             if (!coordinates.isEmpty()) {
-
                 coordinates += "    ";
             }
 
@@ -382,7 +484,12 @@ public class Gryyznylka implements ClientModInitializer {
 
             int w = font.getWidth(coordinates) + 18;
 
-            beginPanel(ctx, "Coordinates", w, 22);
+            beginPanel(
+                ctx,
+                "Coordinates",
+                w,
+                22
+            );
 
             ctx.drawText(
                 font,
@@ -399,11 +506,17 @@ public class Gryyznylka implements ClientModInitializer {
 
         if (enabled("Clock")) {
 
-            String time = LocalTime.now().format(TIME);
+            String time =
+                LocalTime.now().format(TIME);
 
             int w = font.getWidth(time) + 18;
 
-            beginPanel(ctx, "Clock", w, 22);
+            beginPanel(
+                ctx,
+                "Clock",
+                w,
+                22
+            );
 
             ctx.drawText(
                 font,
@@ -420,11 +533,17 @@ public class Gryyznylka implements ClientModInitializer {
 
         if (enabled("Armor HUD")) {
 
-            String armor = "Armor: " + player.getArmor();
+            String armor =
+                "Armor: " + player.getArmor();
 
             int w = font.getWidth(armor) + 18;
 
-            beginPanel(ctx, "Armor HUD", w, 22);
+            beginPanel(
+                ctx,
+                "Armor HUD",
+                w,
+                22
+            );
 
             ctx.drawText(
                 font,
@@ -441,7 +560,12 @@ public class Gryyznylka implements ClientModInitializer {
 
         if (enabled("Health HUD")) {
 
-            beginPanel(ctx, "Health HUD", 105, 25);
+            beginPanel(
+                ctx,
+                "Health HUD",
+                105,
+                25
+            );
 
             String hp = String.format(
                 Locale.ROOT,
@@ -485,14 +609,15 @@ public class Gryyznylka implements ClientModInitializer {
                 ctx,
                 8, 17,
                 (int) (89 * progress),
-                3, 1,
+                3,
+                1,
                 color
             );
 
             endPanel(ctx);
         }
 
-        // CROSSHAIR
+        // CUSTOM CROSSHAIR
 
         if (enabled("Crosshair")
             && !enabled("DynamicCrosshair")) {
@@ -528,22 +653,24 @@ public class Gryyznylka implements ClientModInitializer {
 
     // NOTIFICATIONS
 
-    private static void renderNotification(DrawContext ctx) {
+    private static void renderNotification(
+        DrawContext ctx
+    ) {
 
-        MinecraftClient mc = MinecraftClient.getInstance();
-
-        if (mc.player == null || mc.options.hudHidden) {
-            return;
-        }
+        MinecraftClient mc =
+            MinecraftClient.getInstance();
 
         if (!enabled("Notifications")) {
             return;
         }
 
         long elapsed =
-            System.currentTimeMillis() - notificationTime;
+            System.currentTimeMillis()
+                - notificationTime;
 
-        if (elapsed >= 2200 || notification.isEmpty()) {
+        if (elapsed >= 2200
+            || notification.isEmpty()) {
+
             return;
         }
 
@@ -562,7 +689,12 @@ public class Gryyznylka implements ClientModInitializer {
             font.getWidth(notification) + 24
         );
 
-        beginPanel(ctx, "Notifications", w, 37);
+        beginPanel(
+            ctx,
+            "Notifications",
+            w,
+            37
+        );
 
         ctx.drawText(
             font,
@@ -581,13 +713,15 @@ public class Gryyznylka implements ClientModInitializer {
         );
 
         int progress = (int) (
-            (w - 20) * (1f - elapsed / 2200f)
+            (w - 20)
+                * (1f - elapsed / 2200f)
         );
 
         rounded(
             ctx,
             10, 32,
-            progress, 2,
+            progress,
+            2,
             1,
             color
         );

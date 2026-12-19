@@ -19,8 +19,8 @@ import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
-import java.util.Properties;
 import java.util.Locale;
+import java.util.Properties;
 
 public class Gryyznylka implements ClientModInitializer {
 
@@ -32,7 +32,8 @@ public class Gryyznylka implements ClientModInitializer {
         new LinkedHashMap<>();
 
     private static final Path CONFIG =
-        FabricLoader.getInstance().getConfigDir()
+        FabricLoader.getInstance()
+            .getConfigDir()
             .resolve("gryyznylka.properties");
 
     private static final DateTimeFormatter TIME =
@@ -94,8 +95,8 @@ public class Gryyznylka implements ClientModInitializer {
 
             Files.createDirectories(CONFIG.getParent());
 
-            try (var stream = Files.newOutputStream(CONFIG)) {
-                props.store(stream, "Gryyznylka Client");
+            try (var output = Files.newOutputStream(CONFIG)) {
+                props.store(output, "Gryyznylka Client");
             }
 
         } catch (Exception e) {
@@ -104,12 +105,15 @@ public class Gryyznylka implements ClientModInitializer {
     }
 
     private static void load() {
-        if (!Files.exists(CONFIG)) return;
 
-        try (var stream = Files.newInputStream(CONFIG)) {
+        if (!Files.exists(CONFIG)) {
+            return;
+        }
+
+        try (var input = Files.newInputStream(CONFIG)) {
 
             Properties props = new Properties();
-            props.load(stream);
+            props.load(input);
 
             modules.replaceAll((name, value) ->
                 Boolean.parseBoolean(
@@ -128,6 +132,10 @@ public class Gryyznylka implements ClientModInitializer {
         int w, int h,
         int radius, int color
     ) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+
         int r = Math.min(radius, Math.min(w, h) / 2);
 
         ctx.fill(x, y + r, x + w, y + h - r, color);
@@ -141,14 +149,18 @@ public class Gryyznylka implements ClientModInitializer {
             );
 
             ctx.fill(
-                x + offset, y + i,
-                x + w - offset, y + i + 1,
+                x + offset,
+                y + i,
+                x + w - offset,
+                y + i + 1,
                 color
             );
 
             ctx.fill(
-                x + offset, y + h - i - 1,
-                x + w - offset, y + h - i,
+                x + offset,
+                y + h - i - 1,
+                x + w - offset,
+                y + h - i,
                 color
             );
         }
@@ -156,27 +168,51 @@ public class Gryyznylka implements ClientModInitializer {
 
     public static void panel(
         DrawContext ctx,
-        int x, int y, int w, int h
+        int x, int y,
+        int w, int h
     ) {
+        rounded(
+            ctx, x - 2, y - 2,
+            w + 4, h + 4,
+            9, 0x22000000
+        );
 
         rounded(
             ctx, x - 1, y - 1,
             w + 2, h + 2,
-            8, 0x33201440
+            8, 0x443E305E
         );
 
-        rounded(ctx, x, y, w, h, 7, 0xE617161E);
+        rounded(
+            ctx, x, y,
+            w, h,
+            7, 0xE617161E
+        );
 
         int c = ACCENT;
 
         ctx.fill(x + 4, y, x + 10, y + 1, c);
         ctx.fill(x, y + 4, x + 1, y + 9, c);
 
-        ctx.fill(x + w - 10, y, x + w - 4, y + 1, c);
-        ctx.fill(x + w - 1, y + 4, x + w, y + 9, c);
+        ctx.fill(
+            x + w - 10, y,
+            x + w - 4, y + 1, c
+        );
 
-        ctx.fill(x + 4, y + h - 1, x + 10, y + h, c);
-        ctx.fill(x, y + h - 9, x + 1, y + h - 4, c);
+        ctx.fill(
+            x + w - 1, y + 4,
+            x + w, y + 9, c
+        );
+
+        ctx.fill(
+            x + 4, y + h - 1,
+            x + 10, y + h, c
+        );
+
+        ctx.fill(
+            x, y + h - 9,
+            x + 1, y + h - 4, c
+        );
 
         ctx.fill(
             x + w - 10, y + h - 1,
@@ -203,6 +239,8 @@ public class Gryyznylka implements ClientModInitializer {
         int width = ctx.getScaledWindowWidth();
         int height = ctx.getScaledWindowHeight();
 
+        // Watermark
+
         if (enabled("Watermark")) {
 
             int ping = 0;
@@ -221,51 +259,63 @@ public class Gryyznylka implements ClientModInitializer {
 
             String info =
                 player.getName().getString()
-                + "  |  " + mc.getCurrentFps()
-                + " fps  |  " + ping + " ms";
+                + " | " + mc.getCurrentFps()
+                + " FPS | " + ping + " ms";
 
             int brandWidth = font.getWidth(brand);
+            int infoWidth = font.getWidth(info);
 
             panel(
                 ctx, 7, 7,
-                brandWidth + font.getWidth(info) + 29,
-                21
+                brandWidth + infoWidth + 30,
+                22
             );
 
             ctx.drawText(
                 font, brand,
-                14, 14, ACCENT, false
+                15, 14,
+                ACCENT, false
             );
 
             ctx.drawText(
                 font, info,
-                24 + brandWidth, 14, WHITE, false
+                25 + brandWidth, 14,
+                WHITE, false
             );
         }
 
+        // Keybinds
+
         if (enabled("Keybinds")) {
 
-            panel(ctx, 7, 39, 139, 44);
+            panel(ctx, 7, 40, 145, 45);
 
             ctx.drawText(
                 font, "Keybinds",
-                15, 46, ACCENT, false
+                16, 47,
+                ACCENT, false
             );
 
             ctx.fill(
-                15, 58, 138, 59, 0xFF302D3B
+                15, 59,
+                144, 60,
+                0xFF302D3B
             );
 
             ctx.drawText(
                 font, "Menu",
-                15, 66, WHITE, false
+                16, 67,
+                WHITE, false
             );
 
             ctx.drawText(
                 font, "RSHIFT",
-                100, 66, ACCENT, false
+                100, 67,
+                ACCENT, false
             );
         }
+
+        // Coordinates and Speedometer
 
         String coordinates = "";
 
@@ -288,28 +338,32 @@ public class Gryyznylka implements ClientModInitializer {
             ) * 20;
 
             if (!coordinates.isEmpty()) {
-                coordinates += "  |  ";
+                coordinates += " | ";
             }
 
             coordinates += String.format(
-                Locale.ROOT, "%.2f bps", speed
+                Locale.ROOT,
+                "%.2f bps",
+                speed
             );
         }
 
         if (!coordinates.isEmpty()) {
 
             panel(
-                ctx, 7, height - 28,
+                ctx, 7, height - 29,
                 font.getWidth(coordinates) + 18,
-                21
+                22
             );
 
             ctx.drawText(
                 font, coordinates,
-                16, height - 21,
+                16, height - 22,
                 WHITE, false
             );
         }
+
+        // Clock
 
         if (enabled("Clock")) {
 
@@ -317,20 +371,124 @@ public class Gryyznylka implements ClientModInitializer {
 
             int w = font.getWidth(time) + 18;
 
-            panel(ctx, width - w - 7, 7, w, 21);
+            panel(
+                ctx,
+                width - w - 7,
+                7,
+                w, 22
+            );
 
             ctx.drawText(
                 font, time,
-                width - w + 2, 14,
+                width - w + 2,
+                14,
                 ACCENT, false
             );
         }
 
+        // Armor HUD
+
         if (enabled("Armor HUD")) {
 
-            String armor = "Armor  " + player.getArmor();
+            String armor = "Armor: " + player.getArmor();
 
             int w = font.getWidth(armor) + 18;
 
             panel(
-                ctx, width 
+                ctx,
+                width - w - 7,
+                height - 29,
+                w, 22
+            );
+
+            ctx.drawText(
+                font, armor,
+                width - w + 2,
+                height - 22,
+                WHITE, false
+            );
+        }
+
+        // Health HUD
+
+        if (enabled("Health HUD")) {
+
+            String hp = String.format(
+                Locale.ROOT,
+                "%.1f HP",
+                player.getHealth()
+            );
+
+            int w = 100;
+            int x = width / 2 - w / 2;
+            int y = height - 80;
+
+            panel(ctx, x, y, w, 26);
+
+            ctx.drawText(
+                font, hp,
+                x + 8, y + 5,
+                WHITE, false
+            );
+
+            float progress = Math.max(
+                0f,
+                Math.min(
+                    1f,
+                    player.getHealth()
+                        / Math.max(1f, player.getMaxHealth())
+                )
+            );
+
+            rounded(
+                ctx,
+                x + 8, y + 17,
+                84, 4,
+                2, 0xFF373241
+            );
+
+            int bar = (int) (84 * progress);
+
+            if (bar > 0) {
+                rounded(
+                    ctx,
+                    x + 8, y + 17,
+                    bar, 4,
+                    2, ACCENT
+                );
+            }
+        }
+
+        // Custom Crosshair
+
+        if (enabled("Crosshair")) {
+
+            int x = width / 2;
+            int y = height / 2;
+
+            ctx.fill(
+                x - 5, y,
+                x - 1, y + 1,
+                ACCENT
+            );
+
+            ctx.fill(
+                x + 2, y,
+                x + 6, y + 1,
+                ACCENT
+            );
+
+            ctx.fill(
+                x, y - 5,
+                x + 1, y - 1,
+                ACCENT
+            );
+
+            ctx.fill(
+                x, y + 2,
+                x + 1, y + 6,
+                ACCENT
+            );
+        }
+    }
+}

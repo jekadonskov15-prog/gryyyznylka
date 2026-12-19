@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "gryyznylka",
+  "version": "1.0.0",
+  "name": "Gryyznylka Client",
+  "description": "Gryyznylka Client for Minecraft 1.21.11",
+  "authors": [
+    "Gryyznylka"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "gryyznylka.Gryyznylka"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
